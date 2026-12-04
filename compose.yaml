@@ -1,0 +1,13 @@
+services:
+  server:
+    build: ./server
+    ports:
+      - "3001:3001"
+  client:
+    image: nginx:alpine
+    ports:
+      - "3000:80"
+    volumes:
+      - ./client:/usr/share/nginx/html:ro
+    depends_on:
+      - server

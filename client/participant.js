@@ -5,6 +5,7 @@ const button = form.querySelector("button");
 const roomsSection = document.querySelector("#rooms");
 const roomSelect = document.querySelector("#room");
 const members = document.querySelector("#members");
+const results = document.querySelector("#results");
 const server = new URL(window.location.origin);
 server.port = "3001";
 
@@ -34,7 +35,22 @@ form.addEventListener("submit", (event) => {
     roomSelect.replaceChildren(placeholder, ...rooms.map((room) => new Option(room, room)));
     roomsSection.hidden = false;
   });
-  roomSelect.onchange = () => socket.emit("room:join", roomSelect.value);
+  roomSelect.onchange = () => {
+    results.replaceChildren();
+    socket.emit("room:join", roomSelect.value);
+  };
+  socket.on("poll:closed", ({ poll, results: counts }) => {
+    if (poll.room !== roomSelect.value) return;
+    const heading = document.createElement("h2");
+    heading.textContent = poll.question;
+    const list = document.createElement("ul");
+    for (const { choice, count } of counts) {
+      const item = document.createElement("li");
+      item.textContent = choice + " : " + count;
+      list.append(item);
+    }
+    results.replaceChildren(heading, list);
+  });
   socket.on("room:members", (pseudos) => {
     members.replaceChildren(...pseudos.map((pseudo) => {
       const item = document.createElement("li");
@@ -54,5 +70,6 @@ form.addEventListener("submit", (event) => {
     input.disabled = false;
     roomsSection.hidden = true;
     members.replaceChildren();
+    results.replaceChildren();
   });
 });

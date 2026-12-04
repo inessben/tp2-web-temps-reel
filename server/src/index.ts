@@ -7,10 +7,82 @@ type Participant = {
   room: string | null;
 };
 
+type Poll = {
+  id: number;
+  room: string;
+  question: string;
+  choices: string[];
+  open: boolean;
+};
+
+type Vote = {
+  pollId: Poll["id"];
+  pseudo: Participant["pseudo"];
+  choice: string;
+};
+
 const httpServer = createServer(express());
 const io = new Server(httpServer, { transports: ["websocket"] });
 const participants = new Map<string, Participant>();
 const rooms = ["Salle A", "Salle B", "Salle C"];
+const polls = new Map<string, Poll>();
+const votes: Vote[] = [];
+let nextPollId = 1;
+
+const animator = io.of("/animator");
+
+animator.use((socket, next) => {
+  const token = process.env.ANIMATOR_TOKEN;
+  if (!token || socket.handshake.auth.token !== token) {
+    return next(new Error("Token animateur invalide."));
+  }
+  next();
+});
+
+animator.on("connection", (socket) => {
+  socket.emit("rooms:list", rooms);
+
+  socket.on("poll:open", (room: unknown, question: unknown, choices: unknown) => {
+    if (typeof room !== "string" || !rooms.includes(room)) {
+      return socket.emit("poll:error", "Salle inconnue.");
+    }
+    if (typeof question !== "string" || !question.trim()) {
+      return socket.emit("poll:error", "La question est obligatoire.");
+    }
+    if (!Array.isArray(choices) || choices.length < 2 || choices.length > 4) {
+      return socket.emit("poll:error", "Il faut entre 2 et 4 choix.");
+    }
+    const cleanChoices = choices.map((choice: unknown) =>
+      typeof choice === "string" ? choice.trim() : ""
+    );
+    if (cleanChoices.includes("") || new Set(cleanChoices).size !== cleanChoices.length) {
+      return socket.emit("poll:error", "Les choix doivent être renseignés et distincts.");
+    }
+    if (polls.get(room)?.open) {
+      return socket.emit("poll:error", "Un sondage est déjà ouvert dans cette salle.");
+    }
+
+    const poll: Poll = { id: nextPollId++, room, question: question.trim(), choices: cleanChoices, open: true };
+    polls.set(room, poll);
+    socket.emit("poll:opened", poll);
+  });
+
+  socket.on("poll:close", (room: unknown) => {
+    const poll = typeof room === "string" ? polls.get(room) : undefined;
+    if (!poll?.open) {
+      return socket.emit("poll:error", "Aucun sondage ouvert dans cette salle.");
+    }
+
+    poll.open = false;
+    const results = poll.choices.map((choice) => ({
+      choice,
+      count: votes.filter((vote) => vote.pollId === poll.id && vote.choice === choice).length,
+    }));
+    const final = { poll, results };
+    io.to(poll.room).emit("poll:closed", final);
+    socket.emit("poll:closed", final);
+  });
+});
 
 function publishMembers(room: string) {
   const members = [...participants.values()]

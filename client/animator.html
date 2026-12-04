@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <title>Espace animateur</title>
+  <script src="animator.js" defer></script>
+</head>
+<body>
+  <h1>Espace animateur</h1>
+  <form id="login">
+    <label>Token <input name="token" type="password" required></label>
+    <button disabled>Se connecter</button>
+  </form>
+  <form id="poll" hidden>
+    <label>Salle <select name="room"></select></label>
+    <label>Question <input name="question" required></label>
+    <label>Choix 1 <input name="choice" required></label>
+    <label>Choix 2 <input name="choice" required></label>
+    <label>Choix 3 <input name="choice"></label>
+    <label>Choix 4 <input name="choice"></label>
+    <button>Ouvrir le sondage</button>
+    <button type="button" id="close">Clore le sondage</button>
+  </form>
+  <p role="status"></p>
+</body>
+</html>

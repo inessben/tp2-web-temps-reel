@@ -1,6 +1,8 @@
 services:
   server:
     build: ./server
+    environment:
+      ANIMATOR_TOKEN: ${ANIMATOR_TOKEN:-animateur-test}
     ports:
       - "3001:3001"
   client:

@@ -39,7 +39,7 @@ form.addEventListener("submit", (event) => {
     results.replaceChildren();
     socket.emit("room:join", roomSelect.value);
   };
-  socket.on("poll:closed", ({ poll, results: counts }) => {
+  function showPoll({ poll, results: counts }) {
     if (poll.room !== roomSelect.value) return;
     const heading = document.createElement("h2");
     heading.textContent = poll.question;
@@ -47,10 +47,20 @@ form.addEventListener("submit", (event) => {
     for (const { choice, count } of counts) {
       const item = document.createElement("li");
       item.textContent = choice + " : " + count;
+      if (poll.open) {
+        const vote = document.createElement("button");
+        vote.textContent = "Voter pour " + choice;
+        vote.addEventListener("click", () => socket.emit("poll:vote", poll.id, choice));
+        item.append(" ", vote);
+      }
       list.append(item);
     }
     results.replaceChildren(heading, list);
-  });
+  }
+  socket.on("poll:state", showPoll);
+  socket.on("poll:closed", showPoll);
+  socket.on("vote:accepted", () => { status.textContent = "Vote accepté."; });
+  socket.on("vote:error", (message) => { status.textContent = message; });
   socket.on("room:members", (pseudos) => {
     members.replaceChildren(...pseudos.map((pseudo) => {
       const item = document.createElement("li");

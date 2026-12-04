@@ -26,10 +26,19 @@ const io = new Server(httpServer, { transports: ["websocket"] });
 const participants = new Map<string, Participant>();
 const rooms = ["Salle A", "Salle B", "Salle C"];
 const polls = new Map<string, Poll>();
+const pollsById = new Map<number, Poll>();
 const votes: Vote[] = [];
 let nextPollId = 1;
 
 const animator = io.of("/animator");
+
+function pollSnapshot(poll: Poll) {
+  const results = poll.choices.map((choice) => ({
+    choice,
+    count: votes.filter((vote) => vote.pollId === poll.id && vote.choice === choice).length,
+  }));
+  return { poll, results };
+}
 
 animator.use((socket, next) => {
   const token = process.env.ANIMATOR_TOKEN;
@@ -64,7 +73,11 @@ animator.on("connection", (socket) => {
 
     const poll: Poll = { id: nextPollId++, room, question: question.trim(), choices: cleanChoices, open: true };
     polls.set(room, poll);
+    pollsById.set(poll.id, poll);
     socket.emit("poll:opened", poll);
+    const snapshot = pollSnapshot(poll);
+    io.to(room).emit("poll:state", snapshot);
+    animator.emit("poll:state", snapshot);
   });
 
   socket.on("poll:close", (room: unknown) => {
@@ -74,13 +87,9 @@ animator.on("connection", (socket) => {
     }
 
     poll.open = false;
-    const results = poll.choices.map((choice) => ({
-      choice,
-      count: votes.filter((vote) => vote.pollId === poll.id && vote.choice === choice).length,
-    }));
-    const final = { poll, results };
+    const final = pollSnapshot(poll);
     io.to(poll.room).emit("poll:closed", final);
-    socket.emit("poll:closed", final);
+    animator.emit("poll:closed", final);
   });
 });
 
@@ -121,6 +130,27 @@ io.on("connection", (socket) => {
     participant.room = room;
     if (previousRoom !== null) publishMembers(previousRoom);
     publishMembers(room);
+    const poll = polls.get(room);
+    if (poll) socket.emit("poll:state", pollSnapshot(poll));
+  });
+
+  socket.on("poll:vote", (pollId: unknown, choice: unknown) => {
+    const poll = typeof pollId === "number" ? pollsById.get(pollId) : undefined;
+    if (!poll) return socket.emit("vote:error", "Sondage inconnu.");
+    if (participant.room !== poll.room) return socket.emit("vote:error", "Vous êtes hors de cette salle.");
+    if (!poll.open) return socket.emit("vote:error", "Ce sondage est clos.");
+    if (typeof choice !== "string" || !poll.choices.includes(choice)) {
+      return socket.emit("vote:error", "Choix inconnu.");
+    }
+    if (votes.some((vote) => vote.pollId === poll.id && vote.pseudo === pseudo)) {
+      return socket.emit("vote:error", "Vous avez déjà voté pour ce sondage.");
+    }
+
+    votes.push({ pollId: poll.id, pseudo, choice });
+    socket.emit("vote:accepted");
+    const snapshot = pollSnapshot(poll);
+    io.to(poll.room).emit("poll:state", snapshot);
+    animator.emit("poll:state", snapshot);
   });
 
   socket.on("disconnect", () => {

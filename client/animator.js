@@ -3,6 +3,7 @@ const form = document.querySelector("#poll");
 const room = form.elements.namedItem("room");
 const button = login.querySelector("button");
 const status = document.querySelector('[role="status"]');
+const results = document.querySelector("#results");
 const server = new URL(window.location.origin);
 server.port = "3001";
 
@@ -29,6 +30,7 @@ login.addEventListener("submit", (event) => {
   socket.on("disconnect", () => {
     status.textContent = "Déconnecté.";
     form.hidden = true;
+    results.replaceChildren();
     login.hidden = false;
     button.disabled = false;
   });
@@ -41,7 +43,22 @@ login.addEventListener("submit", (event) => {
   });
   socket.on("poll:error", (message) => { status.textContent = message; });
   socket.on("poll:opened", (poll) => { status.textContent = "Sondage ouvert dans " + poll.room; });
-  socket.on("poll:closed", ({ poll }) => { status.textContent = "Sondage clos dans " + poll.room; });
+  const summaries = new Map();
+  function showResults({ poll, results: counts }) {
+    let summary = summaries.get(poll.room);
+    if (!summary) {
+      summary = document.createElement("p");
+      summaries.set(poll.room, summary);
+      results.append(summary);
+    }
+    const tally = counts.map(({ choice, count }) => choice + " : " + count).join(", ");
+    summary.textContent = poll.room + " — " + poll.question + " — " + tally;
+  }
+  socket.on("poll:state", showResults);
+  socket.on("poll:closed", (snapshot) => {
+    status.textContent = "Sondage clos dans " + snapshot.poll.room;
+    showResults(snapshot);
+  });
 
   form.onsubmit = (submitEvent) => {
     submitEvent.preventDefault();

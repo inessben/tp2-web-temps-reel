@@ -2,6 +2,9 @@ const form = document.querySelector("form");
 const input = document.querySelector("#pseudo");
 const status = document.querySelector('[role="status"]');
 const button = form.querySelector("button");
+const roomsSection = document.querySelector("#rooms");
+const roomSelect = document.querySelector("#room");
+const members = document.querySelector("#members");
 const server = new URL(window.location.origin);
 server.port = "3001";
 
@@ -23,7 +26,23 @@ form.addEventListener("submit", (event) => {
 
   socket.on("connect", () => {
     status.textContent = "Connecté.";
+    input.disabled = true;
   });
+  socket.on("rooms:list", (rooms) => {
+    const placeholder = new Option("Choisir une salle", "", true, true);
+    placeholder.disabled = true;
+    roomSelect.replaceChildren(placeholder, ...rooms.map((room) => new Option(room, room)));
+    roomsSection.hidden = false;
+  });
+  roomSelect.onchange = () => socket.emit("room:join", roomSelect.value);
+  socket.on("room:members", (pseudos) => {
+    members.replaceChildren(...pseudos.map((pseudo) => {
+      const item = document.createElement("li");
+      item.textContent = pseudo;
+      return item;
+    }));
+  });
+  socket.on("room:error", (message) => { status.textContent = message; });
   socket.on("connect_error", (error) => {
     status.textContent = error.message;
     socket.disconnect();
@@ -32,5 +51,8 @@ form.addEventListener("submit", (event) => {
   socket.on("disconnect", () => {
     status.textContent = "Déconnecté.";
     button.disabled = false;
+    input.disabled = false;
+    roomsSection.hidden = true;
+    members.replaceChildren();
   });
 });
